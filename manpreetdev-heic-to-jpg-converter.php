@@ -3,7 +3,7 @@
  * Plugin Name:       ManpreetDev HEIC to JPG Converter
  * Plugin URI:        https://github.com/manpreetdev21/manpreetdev-heic-to-jpg-converter
  * Description:       Automatically converts iPhone .heic/.heif photos to JPG or PNG inside the browser — when they are uploaded, and for HEIC images already in the Media Library. No ImageMagick or other server-side HEIC support needed.
- * Version:           1.2.0
+ * Version:           1.2.1
  * Requires at least: 5.8
  * Requires PHP:      7.0
  * Author:            Manpreet Singh
@@ -16,18 +16,10 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'HIC_VERSION', '1.2.0' );
+define( 'HIC_VERSION', '1.2.1' );
 define( 'HIC_FILE', __FILE__ );
 define( 'HIC_PATH', plugin_dir_path( __FILE__ ) );
 define( 'HIC_URL', plugin_dir_url( __FILE__ ) );
-
-/*
- * Translations: languages/manpreetdev-heic-to-jpg-converter-{locale}.mo bundled with the
- * plugin. Translations from translate.wordpress.org (wp-content/languages/plugins) take priority.
- */
-add_action( 'init', function () {
-	load_plugin_textdomain( 'manpreetdev-heic-to-jpg-converter', false, dirname( plugin_basename( __FILE__ ) ) . '/languages' );
-} );
 
 /* -------------------------------------------------------------------------
  * Settings helpers
@@ -77,12 +69,7 @@ add_filter( 'upload_mimes', function ( $mimes ) {
 
 /** Checks magic bytes so only genuine HEIC/HEIF files are accepted. */
 function hic_is_heic_file( $path ) {
-	$fh = @fopen( $path, 'rb' );
-	if ( ! $fh ) {
-		return false;
-	}
-	$head = fread( $fh, 12 );
-	fclose( $fh );
+	$head = is_readable( $path ) ? (string) file_get_contents( $path, false, null, 0, 12 ) : '';
 	if ( strlen( $head ) < 12 || 'ftyp' !== substr( $head, 4, 4 ) ) {
 		return false;
 	}
@@ -115,11 +102,11 @@ add_filter( 'wp_check_filetype_and_ext', function ( $data, $file, $filename ) {
  */
 function hic_pending_query_args() {
 	return array(
-		'post_type'        => 'attachment',
-		'post_status'      => 'inherit',
-		'post_mime_type'   => hic_heic_mimes(),
-		'suppress_filters' => true,
-		'meta_query'       => array(
+		'post_type'      => 'attachment',
+		'post_status'    => 'inherit',
+		'post_mime_type' => hic_heic_mimes(),
+		// Only runs over HEIC attachments, and in SQL so that "limit" stays correct.
+		'meta_query'     => array( // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query
 			array(
 				'key'     => '_wp_attached_file',
 				'value'   => '\\.(heic|heif)$',
@@ -151,11 +138,11 @@ function hic_get_pending_ids( $limit = -1, $include_failed = true ) {
 }
 
 function hic_pending_count() {
-	$query = new WP_Query( array_merge( hic_pending_query_args(), array(
-		'posts_per_page' => 1,
+	// get_posts() skips other plugins' query filters, so this matches hic_get_pending_ids() on multilingual sites.
+	return count( get_posts( array_merge( hic_pending_query_args(), array(
+		'posts_per_page' => -1,
 		'fields'         => 'ids',
-	) ) );
-	return (int) $query->found_posts;
+	) ) ) );
 }
 
 /* -------------------------------------------------------------------------
@@ -212,8 +199,15 @@ add_filter( 'wp_generate_attachment_metadata', function ( $meta, $id, $context )
 
 /** Attachments whose last conversion attempt failed. */
 function hic_failed_count() {
-	global $wpdb;
-	return (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->postmeta} WHERE meta_key = %s", '_hic_failed' ) );
+	$args = array_merge( hic_pending_query_args(), array(
+		'posts_per_page' => -1,
+		'fields'         => 'ids',
+	) );
+	$args['meta_query'][] = array(
+		'key'     => '_hic_failed',
+		'compare' => 'EXISTS',
+	);
+	return count( get_posts( $args ) );
 }
 
 function hic_item_data( $id ) {

@@ -3,9 +3,9 @@
 A WordPress plugin that converts iPhone **HEIC/HEIF** photos to **JPG** or **PNG**, so they display in every browser. Conversion runs in the browser of the person uploading, so the server needs no ImageMagick or libheif. Servers that can read HEIC can do the work themselves.
 
 - **Plugin URL:** https://github.com/manpreetdev21/manpreetdev-heic-to-jpg-converter
-- **Version:** 1.2.0
+- **Version:** 1.2.1
 - **Requires:** WordPress 5.8+, PHP 7.0+
-- **Tested up to:** WordPress 7.1
+- **Tested up to:** WordPress 7.2
 - **License:** [GPL-2.0-or-later](LICENSE.txt)
 
 ## Features
@@ -71,7 +71,7 @@ assets/js/hic-uploader.js               Media uploader (plupload) integration
 assets/js/hic-editor.js                 Block editor integration
 assets/js/hic-bulk.js                   Converts existing images
 assets/vendor/                          heic-to, heic2any (unmodified)
-languages/                              Translation template (.pot) and bundled translations
+languages/                              Translation template (.pot)
 uninstall.php                           Removes settings and logs
 ```
 
@@ -80,9 +80,9 @@ uninstall.php                           Removes settings and logs
 All PHP strings use the `manpreetdev-heic-to-jpg-converter` text domain. JavaScript messages are passed in from PHP, so they are translated through the same template.
 
 1. Open `languages/manpreetdev-heic-to-jpg-converter.pot` in [Poedit](https://poedit.net/) and create a translation for your language.
-2. Save it as `languages/manpreetdev-heic-to-jpg-converter-{locale}.po` / `.mo`, e.g. `manpreetdev-heic-to-jpg-converter-hi_IN.mo`.
+2. Save it as `wp-content/languages/plugins/manpreetdev-heic-to-jpg-converter-{locale}.po` / `.mo`, e.g. `manpreetdev-heic-to-jpg-converter-hi_IN.mo`.
 
-Translations from translate.wordpress.org (`wp-content/languages/plugins/`) take priority over bundled ones.
+WordPress loads translations from that folder by itself; those from translate.wordpress.org are installed there too.
 
 After changing strings, regenerate the template with [WP-CLI](https://wp-cli.org/):
 
@@ -100,10 +100,10 @@ $tmp = Join-Path $env:TEMP "hic-build"
 Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
 New-Item -ItemType Directory "$tmp\$src" | Out-Null
 Copy-Item assets, includes, languages, LICENSE.txt, readme.txt, uninstall.php, "$src.php" "$tmp\$src" -Recurse
-tar.exe -a -c -f "$src-1.2.0.zip" -C $tmp $src
+tar.exe -a -c -f "$env:USERPROFILE\Downloads\$src-1.2.1.zip" -C $tmp $src
 ```
 
-The zip is written to the plugin root (git-ignored). Upload `manpreetdev-heic-to-jpg-converter-1.2.0.zip` in **Plugins → Add New → Upload Plugin**.
+The zip is written to your Downloads folder; a zip inside the plugin folder makes Plugin Check report an error. Upload `manpreetdev-heic-to-jpg-converter-1.2.1.zip` in **Plugins → Add New → Upload Plugin**.
 
 ## Credits
 

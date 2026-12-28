@@ -115,7 +115,6 @@ add_action( 'admin_post_hic_export_logs', function () {
 			$entry['message'],
 		) ), ',', '"', '\\' );
 	}
-	fclose( $out );
 	exit;
 } );
 

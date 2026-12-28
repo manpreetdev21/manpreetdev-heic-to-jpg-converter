@@ -84,12 +84,11 @@ function hic_rest_convert( WP_REST_Request $request ) {
 		return new WP_Error( 'hic_no_file', __( 'No converted file was received.', 'manpreetdev-heic-to-jpg-converter' ), array( 'status' => 400 ) );
 	}
 
-	// INSERT IGNORE is atomic, so two tabs can never both take the lock.
+	// WordPress's own atomic lock, so two tabs can never both convert the same image.
 	// A lock older than 5 minutes is left over from a crashed request.
-	global $wpdb;
-	$lock = 'hic_lock_' . $id;
-	$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name = %s AND option_value < %d", $lock, time() - 5 * MINUTE_IN_SECONDS ) );
-	if ( ! $wpdb->query( $wpdb->prepare( "INSERT IGNORE INTO {$wpdb->options} (option_name, option_value, autoload) VALUES (%s, %d, 'no')", $lock, time() ) ) ) {
+	require_once ABSPATH . 'wp-admin/includes/class-wp-upgrader.php';
+	$lock = 'hic_convert_' . $id;
+	if ( ! WP_Upgrader::create_lock( $lock, 5 * MINUTE_IN_SECONDS ) ) {
 		return new WP_Error( 'hic_locked', __( 'This image is already being converted.', 'manpreetdev-heic-to-jpg-converter' ), array( 'status' => 409 ) );
 	}
 	ignore_user_abort( true );
@@ -107,7 +106,7 @@ function hic_rest_convert( WP_REST_Request $request ) {
 		}
 		$result = $server ? hic_convert_on_server( $id ) : hic_replace_attachment_file( $id, $files['file'] );
 	} finally {
-		$wpdb->delete( $wpdb->options, array( 'option_name' => $lock ) );
+		WP_Upgrader::release_lock( $lock );
 	}
 
 	if ( is_wp_error( $result ) ) {
@@ -161,14 +160,11 @@ function hic_replace_attachment_file( $id, $file ) {
 	}
 
 	// Only JPG or PNG are accepted, verified by real file contents.
-	$check = wp_check_filetype_and_ext(
-		$file['tmp_name'],
-		$file['name'],
-		array(
-			'jpg|jpeg|jpe' => 'image/jpeg',
-			'png'          => 'image/png',
-		)
+	$mimes = array(
+		'jpg|jpeg|jpe' => 'image/jpeg',
+		'png'          => 'image/png',
 	);
+	$check = wp_check_filetype_and_ext( $file['tmp_name'], $file['name'], $mimes );
 	if ( empty( $check['type'] ) ) {
 		return new WP_Error( 'hic_type', __( 'Only JPG or PNG files can replace a HEIC image.', 'manpreetdev-heic-to-jpg-converter' ), array( 'status' => 415 ) );
 	}
@@ -177,17 +173,26 @@ function hic_replace_attachment_file( $id, $file ) {
 	if ( is_wp_error( $dest ) ) {
 		return $dest;
 	}
-	if ( ! @move_uploaded_file( $file['tmp_name'], $dest ) ) {
-		return new WP_Error( 'hic_move', __( 'Could not save the converted file.', 'manpreetdev-heic-to-jpg-converter' ), array( 'status' => 500 ) );
+
+	// Let WordPress store the upload, but next to the original instead of in this month's folder.
+	$file['name'] = wp_basename( $dest );
+	$same_folder  = function ( $dirs ) use ( $dest ) {
+		$dirs['path'] = dirname( $dest );
+		$dirs['url']  = str_replace( $dirs['basedir'], $dirs['baseurl'], $dirs['path'] );
+		return $dirs;
+	};
+	require_once ABSPATH . 'wp-admin/includes/file.php';
+	add_filter( 'upload_dir', $same_folder );
+	$moved = wp_handle_upload( $file, array(
+		'test_form' => false, // Already authorized by the REST nonce and permission check.
+		'mimes'     => $mimes,
+	) );
+	remove_filter( 'upload_dir', $same_folder );
+	if ( ! empty( $moved['error'] ) ) {
+		return new WP_Error( 'hic_move', __( 'Could not save the converted file.', 'manpreetdev-heic-to-jpg-converter' ) . ' ' . $moved['error'], array( 'status' => 500 ) );
 	}
 
-	// Same permissions WordPress gives normal uploads.
-	$stat = @stat( dirname( $dest ) );
-	if ( $stat ) {
-		@chmod( $dest, $stat['mode'] & 0000666 );
-	}
-
-	return hic_swap_attachment_file( $id, $dest, $check['type'] );
+	return hic_swap_attachment_file( $id, $moved['file'], $moved['type'] );
 }
 
 /**
@@ -327,6 +332,9 @@ function hic_swap_attachment_file( $id, $dest, $mime ) {
 function hic_replace_urls( $pairs ) {
 	global $wpdb;
 
+	// Direct queries on purpose: wp_update_post() would add revisions, change modified dates and could
+	// strip HTML from other authors' posts. Every changed post's cache is cleared below.
+	// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 	$ids = array();
 	foreach ( $pairs as $pair ) {
 		list( $old_url, $new_url ) = $pair;
@@ -361,6 +369,8 @@ function hic_replace_urls( $pairs ) {
 			) );
 		}
 	}
+
+	// phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 
 	$ids = array_unique( array_map( 'intval', $ids ) );
 	foreach ( $ids as $post_id ) {

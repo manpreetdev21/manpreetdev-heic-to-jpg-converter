@@ -1,9 +1,9 @@
 === ManpreetDev HEIC to JPG Converter ===
 Tags: heic, heif, iphone, jpg, media
 Requires at least: 5.8
-Tested up to: 7.1
+Tested up to: 7.2
 Requires PHP: 7.0
-Stable tag: 1.2.0
+Stable tag: 1.2.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -67,7 +67,7 @@ Set "Photos converted at the same time" to 1 and keep "Maximum size" at 4096 px 
 
 = How do I translate the plugin? =
 
-Use the template languages/manpreetdev-heic-to-jpg-converter.pot with a tool such as Poedit, and save the translation as languages/manpreetdev-heic-to-jpg-converter-{locale}.mo (for example manpreetdev-heic-to-jpg-converter-hi_IN.mo). Translations from translate.wordpress.org are used automatically and take priority.
+Use the template languages/manpreetdev-heic-to-jpg-converter.pot with a tool such as Poedit, and save the translation as wp-content/languages/plugins/manpreetdev-heic-to-jpg-converter-{locale}.mo (for example manpreetdev-heic-to-jpg-converter-hi_IN.mo). Translations from translate.wordpress.org are installed there automatically.
 
 = An image failed to convert =
 
@@ -79,6 +79,12 @@ See the reason in HEIC Converter → Logs and use "Retry failed" on the Tools pa
 * heic2any by Alex Corvi (MIT License), bundled in assets/vendor/heic2any (fallback).
 
 == Changelog ==
+
+= 1.2.1 =
+* Converted files are now saved with WordPress's own upload functions.
+* Image locks and counts now use WordPress functions instead of direct database queries.
+* Translations are now loaded by WordPress itself, from wp-content/languages/plugins.
+* Tested with WordPress 7.2.
 
 = 1.2.0 =
 * New: the plugin has its own admin menu, HEIC Converter, with Tools, Settings, Logs and Help pages.
